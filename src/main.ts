@@ -18,7 +18,7 @@ export async function run() {
     await fetchJson<GameResponse>(
       "https://beatmods.com/api/v3/games/beatsaber",
     )
-  ).gameVersions.sort((a, b) => b.version.localeCompare(a.version, undefined, { numeric: true }));
+  ).gameVersions.sort((a, b) => compareGameVersions(b.version, a.version));
 
   const extractPath = getInput("path", { required: true });
   await downloadReferenceAssemblies(wantedGameVersion, extractPath);
@@ -68,7 +68,7 @@ export async function run() {
       (a, b) =>
         semver.compare(a.semver, b.semver)
         || supportsGameVersion(gameVersion, b) - supportsGameVersion(gameVersion, a)
-        || supportsPriorGameVersion(wantedGameVersion, b) - supportsPriorGameVersion(wantedGameVersion, a),
+        || compareGameVersions(latestPriorGameVersion(wantedGameVersion, b), latestPriorGameVersion(wantedGameVersion, a)),
     )[0];
 
     if (!version) {
@@ -124,15 +124,19 @@ function supportsGameVersion(
     : 0;
 }
 
-function supportsPriorGameVersion(
+function compareGameVersions(a: string, b: string): number {
+  return a.localeCompare(b, undefined, { numeric: true });
+}
+
+function latestPriorGameVersion(
   gameVersion: string,
   modVersion: ModVersion,
-): number {
-  return modVersion.supportedGameVersions.find(
-    gv => gv.version.localeCompare(gameVersion, undefined, { numeric: true }) <= 0,
-  )
-    ? 1
-    : 0;
+): string {
+  return modVersion.supportedGameVersions
+    .map(gv => gv.version)
+    .filter(v => compareGameVersions(v, gameVersion) <= 0)
+    .sort(compareGameVersions)
+    .at(-1) ?? "";
 }
 
 async function fetchJson<T>(url: string): Promise<T> {

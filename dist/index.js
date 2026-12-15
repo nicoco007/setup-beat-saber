@@ -86684,7 +86684,7 @@ var lib_default = /*#__PURE__*/__nccwpck_require__.n(lib);
 async function run() {
     const projectInfo = await getProjectInfo(getInput("project-path", { required: true }), getInput("project-configuration", { required: true }));
     const wantedGameVersion = getInput("game-version") || projectInfo.gameVersion;
-    const gameVersions = (await fetchJson("https://beatmods.com/api/v3/games/beatsaber")).gameVersions.sort((a, b) => b.version.localeCompare(a.version, undefined, { numeric: true }));
+    const gameVersions = (await fetchJson("https://beatmods.com/api/v3/games/beatsaber")).gameVersions.sort((a, b) => compareGameVersions(b.version, a.version));
     const extractPath = getInput("path", { required: true });
     await downloadReferenceAssemblies(wantedGameVersion, extractPath);
     const gameVersion = gameVersions.find(gv => gv.version === wantedGameVersion);
@@ -86708,7 +86708,7 @@ async function run() {
         const versions = (await fetchJson(`https://beatmods.com/api/v3/mods/${project.id}`))?.versions ?? [];
         const version = versions.filter(v => semver.satisfies(v.semver, depVersion)).sort((a, b) => semver.compare(a.semver, b.semver)
             || supportsGameVersion(gameVersion, b) - supportsGameVersion(gameVersion, a)
-            || supportsPriorGameVersion(wantedGameVersion, b) - supportsPriorGameVersion(wantedGameVersion, a))[0];
+            || compareGameVersions(latestPriorGameVersion(wantedGameVersion, b), latestPriorGameVersion(wantedGameVersion, a)))[0];
         if (!version) {
             warning(`No version of ${depId} found that satisfies '${depVersion}'.`);
             continue;
@@ -86736,10 +86736,15 @@ function supportsGameVersion(gameVersion, modVersion) {
         ? 1
         : 0;
 }
-function supportsPriorGameVersion(gameVersion, modVersion) {
-    return modVersion.supportedGameVersions.find(gv => gv.version.localeCompare(gameVersion, undefined, { numeric: true }) <= 0)
-        ? 1
-        : 0;
+function compareGameVersions(a, b) {
+    return a.localeCompare(b, undefined, { numeric: true });
+}
+function latestPriorGameVersion(gameVersion, modVersion) {
+    return modVersion.supportedGameVersions
+        .map(gv => gv.version)
+        .filter(v => compareGameVersions(v, gameVersion) <= 0)
+        .sort(compareGameVersions)
+        .at(-1) ?? "";
 }
 async function fetchJson(url) {
     const response = await (0,node_modules_undici/* fetch */.hd)(url, {

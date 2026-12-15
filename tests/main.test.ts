@@ -383,6 +383,53 @@ describe("main", () => {
     agent.assertNoPendingInterceptors();
   });
 
+  it("prefers the upload supporting the closest prior game version if multiple uploads share the same base version", async () => {
+    mockProject({ gameVersion: "1.45.1", dependsOn: { BSIPA: "^4.3.6" } });
+
+    beatmods.intercept({ method: "GET", path: "/api/v3/games/beatsaber", headers: BEATMODS_HEADERS }).reply(200, JSON.stringify({
+      gameVersions: [{ id: 7901, gameName: "beatsaber", version: "1.45.1" }],
+    }));
+
+    mockModsRequest();
+
+    beatmods.intercept({ method: "GET", path: "/api/v3/mods/1", headers: BEATMODS_HEADERS }).reply(200, JSON.stringify({
+      project: {},
+      versions: [
+        {
+          semver: "4.3.8",
+          downloadUrl: "https://beatmods.com/files/1/1/BSIPA_universal_v4.3.8.zip",
+          supportedGameVersions: [{ id: 7901, gameName: "beatsaber", version: "1.45.1" }],
+        },
+        {
+          semver: "4.3.6+1.29.1",
+          downloadUrl: "https://beatmods.com/files/1/2/BSIPA_universal_v4.3.6+1.29.1.zip",
+          supportedGameVersions: [
+            { id: 1118, gameName: "beatsaber", version: "1.29.1" },
+            { id: 1110, gameName: "beatsaber", version: "1.20.0" },
+          ],
+        },
+        {
+          semver: "4.3.6",
+          downloadUrl: "https://beatmods.com/files/1/3/BSIPA_universal_v4.3.6.zip",
+          supportedGameVersions: [
+            { id: 1120, gameName: "beatsaber", version: "1.30.2" },
+            { id: 1154, gameName: "beatsaber", version: "1.40.8" },
+          ],
+        },
+      ],
+    }));
+
+    await mockGitHubRequest("1.45.1");
+    await mockDownloadRequest("/1/3/BSIPA_universal_v4.3.6.zip", "dummy.zip");
+
+    await run();
+
+    agent.assertNoPendingInterceptors();
+    assert.deepStrictEqual(warningMock.getCalls().map(v => v.args), [
+      ["BSIPA 4.3.6 does not support Beat Saber 1.45.1."],
+    ]);
+  });
+
   it("rejects if a BeatMods request fails", async () => {
     mockProject();
 
